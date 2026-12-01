@@ -1,8 +1,8 @@
 /* إضافات: حفظ الصوت أوفلاين + المشاركة + شعار التحديث (يُحمَّل بعد السكربت الرئيسي) */
 (function () {
   'use strict';
-  var APP_VERSION = '2026.12.1';   // غيّر هذا الرقم مع كل تحديث ليظهر الشعار مرة واحدة
-  var NEWS = ['يعمل التطبيق الآن بدون إنترنت', 'يُحفظ الصوت تلقائيًا عند تشغيله للاستماع دون اتصال', 'زر مشاركة التطبيق في الأعلى'];
+  var APP_VERSION = '2026.12.2';   // غيّر هذا الرقم مع كل تحديث ليظهر الشعار مرة واحدة
+  var NEWS = ['يعمل التطبيق الآن بدون إنترنت', 'يُحفظ الصوت تلقائيًا عند تشغيله للاستماع دون اتصال', 'زر مشاركة التطبيق في الأعلى', 'إصلاح ظهور الخطوط والحروف بدون إنترنت'];
   var AUDIO_CACHE = 'quran-audio-v1';
   var AUDIO_RE = /^https?:\/\/[^\/]*mp3quran\.net\/.+\.mp3$/i;
   var $ = function (i) { return document.getElementById(i); };
@@ -108,6 +108,31 @@
           .then(function () { setTimeout(next, 150); });
       })();
     }).catch(function () {});
+  }
+
+  /* ---------- حفظ كل ملفات الخطوط (جميع الأجزاء) لتظهر الحروف كاملة دون إنترنت ---------- */
+  function prefetchFonts() {
+    if (lsGet('fontsPrefetched_v2') === '1' || !navigator.onLine) return;
+    var links = [].slice.call(document.querySelectorAll('link[href*="fonts.googleapis.com/css"]'));
+    Promise.all(links.map(function (l) {
+      return fetch(l.href, { mode: 'cors' }).then(function (r) { return r.text(); }).then(function (css) {
+        var urls = [], re = /url\(\s*['"]?(https:[^)'"]+)['"]?\s*\)/g, m;
+        while ((m = re.exec(css))) if (urls.indexOf(m[1]) < 0) urls.push(m[1]);
+        var i = 0, fail = 0;
+        function worker() {
+          if (i >= urls.length) return Promise.resolve();
+          var u = urls[i++];
+          return fetch(u, { mode: 'cors' }).then(function (r) { if (!r.ok) fail++; return r.arrayBuffer(); })
+            .catch(function () { fail++; }).then(worker);
+        }
+        return Promise.all([worker(), worker(), worker()]).then(function () { return fail === 0; });
+      });
+    })).then(function (res) {
+      if (res.length && res.every(Boolean)) { lsSet('fontsPrefetched_v2', '1'); toast('تم حفظ الخطوط للعمل دون إنترنت ✓'); }
+    }).catch(function () {});
+  }
+  if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+    navigator.serviceWorker.ready.then(function () { setTimeout(prefetchFonts, 1500); }).catch(function () {});
   }
   window.addEventListener('offline', function () { toast('أنت الآن بدون إنترنت 📴'); });
   window.addEventListener('online', function () { toast('عاد الاتصال بالإنترنت'); });
